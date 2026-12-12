@@ -1,12 +1,20 @@
 {{- range $environment := .Values.environments }}
+{{- /* an environment in no tier fails the validation; helm lint carries on past it, so skip */}}
+{{- $tier := include "xproject.tierOf" (list $ .name) }}
+{{- if $tier }}
 {{- $namespace := include "xproject.namespace" (list $ .name) }}
 {{- /* labelKeys win: a namespace's project, tier and environment labels always match the values */}}
 {{- $keyLabels := dict }}
 {{- with $.Values.labelKeys.project }}{{ $_ := set $keyLabels . $.Values.project }}{{ end }}
-{{- with $.Values.labelKeys.tier }}{{ $_ := set $keyLabels . $.Values.tier }}{{ end }}
+{{- with $.Values.labelKeys.tier }}{{ $_ := set $keyLabels . $tier }}{{ end }}
 {{- with $.Values.labelKeys.environment }}{{ $_ := set $keyLabels . $environment.name }}{{ end }}
 {{- $labels := merge $keyLabels (deepCopy (.labels | default dict)) (deepCopy ($.Values.environmentDefaults.labels | default dict)) (include "xproject.labels" $ | fromYaml) }}
-{{- $annotations := merge (deepCopy (.annotations | default dict)) (deepCopy ($.Values.environmentDefaults.annotations | default dict)) }}
+{{- /* Argo CD neither prunes a namespace (an environment renamed or dropped from values) nor
+deletes it with its Application: either would delete everything in it, other Applications'
+objects and volumes included. Removing a namespace is a deliberate manual step, so no value can
+change this annotation. */}}
+{{- $syncOptions := dict "argocd.argoproj.io/sync-options" "Prune=false,Delete=false" }}
+{{- $annotations := merge $syncOptions (deepCopy (.annotations | default dict)) (deepCopy ($.Values.environmentDefaults.annotations | default dict)) }}
 ---
 apiVersion: v1
 kind: Namespace
@@ -47,6 +55,7 @@ spec:
   limits:
     - type: Container
       {{- toYaml $limitRange | nindent 6 }}
+{{- end }}
 {{- end }}
 {{- end }}
 {{- end }}

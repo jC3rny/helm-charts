@@ -1,43 +1,59 @@
 {{- include "xproject.validate" . -}}
-{{- /* without project and name the validation fails; helm lint carries on past it, so skip */ -}}
-{{- if and .Values.project .Values.name -}}
-{{- $name := include "xproject.appProject" . -}}
-{{- $destinations := list -}}
-{{- range .Values.environments -}}
-{{- $destinations = append $destinations (dict "server" $.Values.argocd.destinationServer "namespace" (include "xproject.namespace" (list $ .name))) -}}
-{{- end -}}
-{{- $destinations = concat $destinations (.Values.destinations | default list) -}}
+{{- /* without project the validation fails; helm lint carries on past it, so skip */ -}}
+{{- if .Values.project }}
+{{- range $tier := include "xproject.tiers" $ | fromJsonArray }}
+{{- $appFactory := index ($.Values.appFactory | default dict) $tier | default dict }}
+{{- $name := include "xproject.appProject" (list $ $tier) }}
+{{- $destinations := list }}
+{{- range $.Values.environments }}
+{{- if eq (include "xproject.tierOf" (list $ .name)) $tier }}
+{{- $destinations = append $destinations (dict "server" $.Values.argocd.destinationServer "namespace" (include "xproject.namespace" (list $ .name))) }}
+{{- end }}
+{{- end }}
+{{- $destinations = concat $destinations ($appFactory.destinations | default list) }}
+{{- /* the chart owns the environments' ResourceQuota and LimitRange: no Application may change them */}}
+{{- $blacklist := list (dict "group" "" "kind" "ResourceQuota") (dict "group" "" "kind" "LimitRange") }}
+{{- range $appFactory.namespaceResourceBlacklist }}
+{{- if not (has . $blacklist) }}{{ $blacklist = append $blacklist . }}{{ end }}
+{{- end }}
+---
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
   name: {{ $name }}
-  namespace: {{ .Values.argocd.namespace | quote }}
+  namespace: {{ $.Values.argocd.namespace | quote }}
   labels:
-    {{- include "xproject.labels" . | nindent 4 }}
+    {{- include "xproject.labels" $ | nindent 4 }}
   annotations:
     argocd.argoproj.io/sync-wave: "-1"
 spec:
-  {{- with .Values.description }}
+  {{- with $appFactory.description }}
   description: {{ . | quote }}
   {{- end }}
-  {{- with .Values.sourceRepos }}
+  {{- with $appFactory.sourceRepos }}
   sourceRepos:
     {{- toYaml . | nindent 4 }}
   {{- end }}
-  {{- with $destinations }}
   destinations:
-    {{- toYaml . | nindent 4 }}
-  {{- end }}
-  {{- range $field := list "clusterResourceWhitelist" "clusterResourceBlacklist" "namespaceResourceWhitelist" "namespaceResourceBlacklist" "syncWindows" "signatureKeys" "sourceNamespaces" "orphanedResources" }}
-  {{- with index $.Values $field }}
+    {{- toYaml $destinations | nindent 4 }}
+  {{- range $field := list "clusterResourceWhitelist" "clusterResourceBlacklist" "namespaceResourceWhitelist" }}
+  {{- with index $appFactory $field }}
   {{ $field }}:
     {{- toYaml . | nindent 4 }}
   {{- end }}
   {{- end }}
-  {{- with .Values.members }}
+  namespaceResourceBlacklist:
+    {{- toYaml $blacklist | nindent 4 }}
+  {{- range $field := list "syncWindows" "signatureKeys" "sourceNamespaces" "orphanedResources" }}
+  {{- with index $appFactory $field }}
+  {{ $field }}:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- end }}
+  {{- with $appFactory.members }}
   roles:
     - name: {{ $.Values.memberRole.name | quote }}
-      description: Members of {{ $.Values.project }}
+      description: Members of {{ $name }}
       groups:
         {{- toYaml . | nindent 8 }}
       policies:
@@ -45,4 +61,5 @@ spec:
         - p, proj:{{ $name }}:{{ $.Values.memberRole.name }}, {{ . }}, {{ $name }}/*, allow
         {{- end }}
   {{- end }}
+{{- end }}
 {{- end }}

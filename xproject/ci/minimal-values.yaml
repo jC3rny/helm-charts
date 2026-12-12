@@ -1,6 +1,11 @@
-## Only what is required: an AppProject shop-apps with one environment (namespace shop-dev), no
-## quota, no members, no repositories.
+## Only what is required: one tier with one environment - an AppProject shop-nonprod (named after
+## the tier, from an empty appFactory entry) and the namespace shop-dev, no quota, no members, no
+## repositories.
 project: shop
-name: apps
+tiers:
+  - name: nonprod
+    environments: [dev]
 environments:
   - name: dev
+appFactory:
+  nonprod: {}

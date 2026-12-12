@@ -1,0 +1,122 @@
+## A project in two of the cluster's three tiers: nonprod with three environments and prod with
+## one (no shared environment, so no shared AppProject); billing labels, members, both kinds of
+## repository Secret, an extra blacklist entry after the chart's own, and the AppProject fields
+## passed through.
+commonLabels:
+  team: shop
+
+labelKeys:
+  project: example.com/project
+  tier: example.com/tier
+  environment: example.com/environment
+
+project: shop
+tiers:
+  - name: shared
+    environments: [shared]
+  - name: nonprod
+    environments: [sit, uat, preview]
+  - name: prod
+    environments: [prod]
+
+environments:
+  - name: sit
+    quota:
+      cpu: 4
+      memory: 8Gi
+      storage: 50Gi
+  - name: uat
+    labels:
+      example.com/protected: "true"
+    annotations:
+      example.com/owner: shop
+    quota:
+      cpu: 2500m
+      memory: 4Gi
+    limitRange:
+      default:
+        cpu: 200m
+        memory: 256Mi
+      defaultRequest:
+        cpu: 100m
+        memory: 128Mi
+      max:
+        memory: 2Gi
+  - name: preview
+    quota:
+      storage: 10Gi
+    limitRange: false
+  - name: prod
+    labels:
+      example.com/protected: "true"
+    quota:
+      cpu: 8
+      memory: 16Gi
+      storage: 100Gi
+
+appFactory:
+  nonprod:
+    name: apps
+    description: The shop's nonprod applications
+    members:
+      - alice@example.com
+      - shop-developers
+    sourceRepos:
+      - https://git.example.com/shop/deploy.git
+      - registry.example.com/charts
+    repositories:
+      - name: git
+        secretType: repo-creds
+        url: https://git.example.com/shop/
+        spec:
+          type: git
+        externalSecret:
+          secretStoreRef:
+            kind: ClusterSecretStore
+            name: vault
+          refreshInterval: 15m
+          data:
+            username:
+              key: shop-argocd
+              property: username
+            password:
+              key: shop-argocd
+              property: password
+      - name: charts
+        secretType: repository
+        url: registry.example.com/charts
+        spec:
+          type: helm
+          enableOCI: "true"
+    destinations:
+      - server: https://kubernetes.default.svc
+        namespace: operators
+    clusterResourceWhitelist:
+      - group: ""
+        kind: PersistentVolume
+    ## added after the chart's own ResourceQuota and LimitRange
+    namespaceResourceBlacklist:
+      - group: networking.k8s.io
+        kind: NetworkPolicy
+    syncWindows:
+      - kind: deny
+        schedule: "0 22 * * *"
+        duration: 8h
+        applications: ["*"]
+    orphanedResources:
+      warn: true
+  prod:
+    description: The shop's production
+    members:
+      - shop-developers
+    sourceRepos:
+      - https://git.example.com/shop/deploy.git
+
+extraManifests:
+  - apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: '{{ .Values.project }}-tiers'
+      namespace: '{{ .Values.argocd.namespace }}'
+    data:
+      tiers: '{{ range .Values.tiers }}{{ .name }} {{ end }}'

@@ -1,9 +1,10 @@
 apiVersion: v2
 name: xproject
 description: >-
-  One tier of a project on an Argo CD-run cluster: its environments (a namespace each, with a
-  ResourceQuota and a LimitRange), the tier's Argo CD AppProject scoped to them with a role for
-  the project's members, and the repository Secrets its Applications read.
+  A project on an Argo CD-run cluster: its environments (a namespace each, with a ResourceQuota
+  and a LimitRange), sorted into the cluster's tiers, and per tier an Argo CD AppProject scoped
+  to the tier's namespaces with a role for its members, and the repository Secrets its
+  Applications read.
 
 sources:
   - https://github.com/jC3rny/helm-charts
@@ -21,7 +22,7 @@ type: application
 # This is the chart version. This version number should be incremented each time you make changes
 # to the chart and its templates, including the app version.
 # Versions are expected to follow Semantic Versioning (https://semver.org/)
-version: 0.1.0
+version: 0.2.0
 
 # This is the version number of the application being deployed. This version number should be
 # incremented each time you make changes to the application. Versions are not expected to

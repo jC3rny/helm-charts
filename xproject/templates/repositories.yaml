@@ -1,5 +1,7 @@
-{{- $appProject := include "xproject.appProject" . }}
-{{- range .Values.repositories }}
+{{- if .Values.project }}
+{{- range $tier := include "xproject.tiers" $ | fromJsonArray }}
+{{- $appProject := include "xproject.appProject" (list $ $tier) }}
+{{- range (index ($.Values.appFactory | default dict) $tier | default dict).repositories }}
 {{- $name := printf "%s-%s" $appProject .name }}
 {{- $data := merge (dict "url" .url) (.spec | default dict) }}
 {{- /* a repository serves only the AppProject's Applications; Argo CD cannot scope repo-creds */}}
@@ -55,5 +57,7 @@ metadata:
 type: Opaque
 stringData:
   {{- toYaml $data | nindent 2 }}
+{{- end }}
+{{- end }}
 {{- end }}
 {{- end }}

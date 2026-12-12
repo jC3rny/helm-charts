@@ -1,11 +1,13 @@
-## xproject: one tier of a project on an Argo CD-run cluster - its environments (a namespace
-## <project>-<environment> each, with a ResourceQuota and a LimitRange when it has a quota), the
-## tier's Argo CD AppProject <project>-<name>, scoped to those namespaces, with a role for the
-## project's members, and the repository Secrets its Applications read. The Applications
-## themselves are plain manifests outside this chart.
+## xproject: a project on an Argo CD-run cluster - its environments (a namespace
+## <project>-<environment> each, with a ResourceQuota and a LimitRange when it has a quota),
+## sorted into the cluster's tiers, and per tier with environments an Argo CD AppProject
+## <project>-<name>, scoped to that tier's namespaces, with a role for its members, and the
+## repository Secrets its Applications read. The Applications themselves are plain manifests
+## outside this chart.
 ##
-## Collections are lists: an environment's values file replaces a list whole, so it repeats every
-## entry it keeps. Nothing from a base file merges into an entry, and nothing needs null to go.
+## A project's values usually come in several files: its environments (environments) and one per
+## tier with that tier's AppProject (appFactory.<tier>). Across values files a list is replaced
+## whole and a map merges key by key, so the tier files' appFactory entries add up.
 
 ## Labels on every object.
 commonLabels: {}
@@ -29,28 +31,66 @@ labelKeys:
   # environment: example.com/environment
 
 ## ---------------------------------------------------------------------------------------------
-## The tier
+## The project
 ## ---------------------------------------------------------------------------------------------
 
-## The project, a DNS label: the namespaces are <project>-<environment>. Required.
+## The project, a DNS label: the namespaces are <project>-<environment>, the AppProjects
+## <project>-<name>. Required.
 project: ""
-## The tier these environments belong to (nonprod, prod, shared, ...); required only for
-## labelKeys.tier.
-tier: ""
-## The AppProject <project>-<name>. Required.
-name: ""
-## The AppProject's description; empty: none.
-description: ""
+## The cluster's tiers and the environment names each holds - a fact of the cluster, the same for
+## every project, so it is meant to be set by whoever runs the chart for all of them (for Argo CD,
+## the ApplicationSet), not by a project's file; a list, so a later values file replaces it whole.
+## Every environment must be in one of them; a tier's name is lowercase letters and digits, no
+## hyphen (it names the AppProject <project>-<tier> by default).
+tiers: []
+  # - name: nonprod
+  #   environments: [sit, uat]
+  # - name: prod
+  #   environments: [prod]
 
 ## ---------------------------------------------------------------------------------------------
-## Access
+## Environments
 ## ---------------------------------------------------------------------------------------------
 
-## Argo CD subjects - groups, or emails where argocd-rbac-cm scopes include email - given the
-## AppProject role memberRole.name. None: no role, only Argo CD's own admins reach the AppProject.
-members: []
-  # - alice@example.com
-  # - platform-team
+## Merged into every environment (the environment wins).
+environmentDefaults:
+  labels: {}
+  ## Every namespace also carries argocd.argoproj.io/sync-options: Prune=false,Delete=false,
+  ## which the chart sets over any value: Argo CD never prunes or deletes an environment's
+  ## namespace, and removing one is a deliberate manual step. No hook annotation
+  ## (argocd.argoproj.io/hook*, helm.sh/hook*): Argo CD would delete a hook namespace by its
+  ## delete policy.
+  annotations: {}
+  ## The LimitRange container-defaults of an environment with a quota and no limitRange of its
+  ## own: a quota on limits rejects a pod whose containers set none, so they get these (and they
+  ## count against the quota). Fields of a LimitRange item of type Container.
+  limitRange:
+    default:
+      cpu: 100m
+      memory: 128Mi
+    defaultRequest:
+      cpu: 50m
+      memory: 64Mi
+
+## Every environment of the project: a namespace <project>-<name>, labelled with the tier tiers
+## puts it in, and a destination of that tier's AppProject. quota renders the ResourceQuota quota - cpu:
+## the sum of all containers' CPU limits (limits.cpu), memory: of their memory limits
+## (limits.memory), storage: of all PersistentVolumeClaims' sizes (requests.storage); a key left
+## out is unlimited, no quota means no ResourceQuota and no LimitRange. limitRange replaces
+## environmentDefaults.limitRange; false: no LimitRange.
+environments: []
+  # - name: sit
+  #   labels: {}
+  #   annotations: {}
+  #   quota:
+  #     cpu: "4"
+  #     memory: 8Gi
+  #     storage: 50Gi
+  #   limitRange: false
+
+## ---------------------------------------------------------------------------------------------
+## The AppProject
+## ---------------------------------------------------------------------------------------------
 
 ## The members' AppProject role: each action allowed on <project>-<name>/* (every Application and
 ## ApplicationSet in the AppProject). The default operates the Applications fully - sync, update,
@@ -70,106 +110,77 @@ memberRole:
     - logs, get
     - exec, create
 
-## ---------------------------------------------------------------------------------------------
-## Environments
-## ---------------------------------------------------------------------------------------------
-
-## Merged into every environment (the environment wins).
-environmentDefaults:
-  labels: {}
-  ## Argo CD neither prunes a namespace (an environment renamed or dropped from values) nor
-  ## deletes it with its Application: either would delete everything in it, other Applications'
-  ## objects and volumes included. Removing a namespace is a deliberate manual step.
-  annotations:
-    argocd.argoproj.io/sync-options: Prune=false,Delete=false
-  ## The LimitRange container-defaults of an environment with a quota and no limitRange of its
-  ## own: a quota on limits rejects a pod whose containers set none, so they get these (and they
-  ## count against the quota). Fields of a LimitRange item of type Container.
-  limitRange:
-    default:
-      cpu: 100m
-      memory: 128Mi
-    defaultRequest:
-      cpu: 50m
-      memory: 64Mi
-
-## Every environment of the tier: a namespace <project>-<name> and an AppProject destination.
-## quota renders the ResourceQuota quota - cpu: the sum of all containers' CPU limits
-## (limits.cpu), memory: of their memory limits (limits.memory), storage: of all
-## PersistentVolumeClaims' sizes (requests.storage); a key left out is unlimited, no quota means
-## no ResourceQuota and no LimitRange. limitRange replaces environmentDefaults.limitRange; false:
-## no LimitRange.
-environments: []
-  # - name: sit
-  #   labels: {}
-  #   annotations: {}
-  #   quota:
-  #     cpu: "4"
-  #     memory: 8Gi
-  #     storage: 50Gi
-  #   limitRange: false
-
-## ---------------------------------------------------------------------------------------------
-## Argo CD
-## ---------------------------------------------------------------------------------------------
-
-## Repositories the AppProject's Applications may read.
-sourceRepos: []
-  # - https://git.example.com/example/deploy.git
-
-## Argo CD repository Secrets <project>-<name>-<entry name> in argocd.namespace (Argo CD sync wave
-## -1). repository: one repository, scoped to the AppProject (only its Applications use it).
-## repo-creds: credentials for every repository whose URL starts with url, which therefore ends
-## with /; Argo CD cannot scope them, so they serve every AppProject allowed to read such a
+## Per tier, its AppProject <project>-<name>: every tier with environments needs an entry, and
+## only such a tier may have one. Its destinations are the tier's environments plus destinations.
+## A field left out is not set.
+##
+##   name                  default: the tier. Lowercase letters and digits, no hyphen, so
+##                         <project>-<name> cannot be another project's AppProject (project
+##                         shop, name web-apps vs shop-web, apps)
+##   description           the AppProject's description
+##   members               Argo CD subjects - groups, or emails where argocd-rbac-cm scopes include
+##                         email - given memberRole; none: no role, only Argo CD's own admins
+##   sourceRepos           repositories its Applications may read
+##   repositories          Argo CD repository Secrets <project>-<name>-<entry name> in
+##                         argocd.namespace (sync wave -1), see below; an entry's name is
+##                         lowercase letters and digits, no hyphen
+##   destinations          besides the tier's namespaces, e.g. an operator's namespace a chart
+##                         writes into; fields of an AppProject destination, namespace a name
+##                         (no pattern), never <project>-<anything> other than the tier's own
+##   clusterResourceWhitelist, clusterResourceBlacklist, namespaceResourceWhitelist,
+##   namespaceResourceBlacklist
+##                         kinds its Applications may deploy, as in an AppProject spec:
+##                         clusterResourceWhitelist empty: no cluster-scoped kind;
+##                         namespaceResourceWhitelist empty: every namespaced kind (Argo CD's
+##                         default), limited to the destinations, except
+##                         namespaceResourceBlacklist - which always holds the environments'
+##                         ResourceQuota and LimitRange, owned by this chart, before its own
+##                         entries
+##   syncWindows, signatureKeys, sourceNamespaces, orphanedResources
+##                         as in an AppProject spec
+##
+## repositories: repository - one repository, scoped to the AppProject (only its Applications use
+## it). repo-creds - credentials for every repository whose URL starts with url, which therefore
+## ends with /; Argo CD cannot scope them, so they serve every AppProject allowed to read such a
 ## repository. spec carries the other Argo CD repository fields, as strings (type: helm,
 ## enableOCI: "true", ...), never credentials or project; neither url nor spec may hold a URL
 ## with credentials in it. An entry with externalSecret renders an ExternalSecret (needs External
 ## Secrets) that writes the Secret with the credentials from the store - data maps each Secret key
-## to its remoteRef; one without renders a Secret with no credentials (a public repository).
-repositories: []
-  # - name: git
-  #   secretType: repo-creds
-  #   url: https://git.example.com/example/
-  #   spec:
-  #     type: git
-  #   externalSecret:
-  #     secretStoreRef:
-  #       kind: ClusterSecretStore
-  #       name: vault
-  #     refreshInterval: 1h
-  #     data:
-  #       username:
-  #         key: example-argocd
-  #         property: username
-  #       password:
-  #         key: example-argocd
-  #         property: password
+## to its remoteRef, never a key the chart writes (url, project, spec's); one without renders a
+## Secret with no credentials (a public repository).
+appFactory: {}
+  # nonprod:
+  #   name: apps
+  #   description: The example's nonprod applications
+  #   members:
+  #     - alice@example.com
+  #   sourceRepos:
+  #     - https://git.example.com/example/deploy.git
+  #   repositories:
+  #     - name: git
+  #       secretType: repo-creds
+  #       url: https://git.example.com/example/
+  #       spec:
+  #         type: git
+  #       externalSecret:
+  #         secretStoreRef:
+  #           kind: ClusterSecretStore
+  #           name: vault
+  #         refreshInterval: 1h
+  #         data:
+  #           username:
+  #             key: example-argocd
+  #             property: username
+  #           password:
+  #             key: example-argocd
+  #             property: password
+  #   destinations:
+  #     - server: https://kubernetes.default.svc
+  #       namespace: example-operator
 
-## Destinations besides the environments' namespaces, e.g. an operator's namespace a chart writes
-## into. Fields of an AppProject destination.
-destinations: []
-  # - server: https://kubernetes.default.svc
-  #   namespace: example-operator
-
-## Kinds the Applications may deploy, as in an AppProject spec. clusterResourceWhitelist empty: no
-## cluster-scoped kind. namespaceResourceWhitelist empty: every namespaced kind (Argo CD's
-## default), limited to the destinations, except namespaceResourceBlacklist - by default the
-## environments' ResourceQuota and LimitRange, which this chart owns; a values file that sets it
-## repeats them.
-clusterResourceWhitelist: []
-clusterResourceBlacklist: []
-namespaceResourceWhitelist: []
-namespaceResourceBlacklist:
-  - group: ""
-    kind: ResourceQuota
-  - group: ""
-    kind: LimitRange
-
-## More AppProject fields, as in its spec; empty: not set.
-syncWindows: []
-signatureKeys: []
-sourceNamespaces: []
-orphanedResources: {}
+## ---------------------------------------------------------------------------------------------
+## More
+## ---------------------------------------------------------------------------------------------
 
 ## More manifests, each a map or a string. Everything is rendered with tpl against the chart, file
 ## content too: write a literal {{ as {{ `{{` }}. No Secret: credentials come only through a
