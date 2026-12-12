@@ -1,0 +1,52 @@
+{{- range $environment := .Values.environments }}
+{{- $namespace := include "xproject.namespace" (list $ .name) }}
+{{- /* labelKeys win: a namespace's project, tier and environment labels always match the values */}}
+{{- $keyLabels := dict }}
+{{- with $.Values.labelKeys.project }}{{ $_ := set $keyLabels . $.Values.project }}{{ end }}
+{{- with $.Values.labelKeys.tier }}{{ $_ := set $keyLabels . $.Values.tier }}{{ end }}
+{{- with $.Values.labelKeys.environment }}{{ $_ := set $keyLabels . $environment.name }}{{ end }}
+{{- $labels := merge $keyLabels (deepCopy (.labels | default dict)) (deepCopy ($.Values.environmentDefaults.labels | default dict)) (include "xproject.labels" $ | fromYaml) }}
+{{- $annotations := merge (deepCopy (.annotations | default dict)) (deepCopy ($.Values.environmentDefaults.annotations | default dict)) }}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ $namespace }}
+  labels:
+    {{- toYaml $labels | nindent 4 }}
+  {{- with $annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- with .quota }}
+{{- $keys := dict "cpu" "limits.cpu" "memory" "limits.memory" "storage" "requests.storage" }}
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: quota
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "xproject.labels" $ | nindent 4 }}
+spec:
+  hard:
+    {{- range $key, $quantity := . }}
+    {{ index $keys $key }}: {{ include "xproject.quantity" $quantity | quote }}
+    {{- end }}
+{{- $limitRange := hasKey $environment "limitRange" | ternary $environment.limitRange $.Values.environmentDefaults.limitRange }}
+{{- if $limitRange }}
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: container-defaults
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "xproject.labels" $ | nindent 4 }}
+spec:
+  limits:
+    - type: Container
+      {{- toYaml $limitRange | nindent 6 }}
+{{- end }}
+{{- end }}
+{{- end }}

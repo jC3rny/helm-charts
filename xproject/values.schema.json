@@ -1,0 +1,164 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "definitions": {
+    "stringMap": {"type": "object", "additionalProperties": {"type": "string"}},
+    "anyMap": {"type": "object"},
+    "anyList": {"type": "array"},
+    "dnsLabel": {"type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"},
+    "emptyOrDnsLabel": {"anyOf": [{"const": ""}, {"$ref": "#/definitions/dnsLabel"}]},
+    "labelKey": {"type": "string", "maxLength": 316, "pattern": "^(([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?)?$"},
+    "quantity": {"anyOf": [{"type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(m|k|Ki|M|Mi|G|Gi|T|Ti|P|Pi|E|Ei)?$"}, {"type": "number", "minimum": 0}]},
+    "limitRangeItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "default": {"$ref": "#/definitions/anyMap"},
+        "defaultRequest": {"$ref": "#/definitions/anyMap"},
+        "max": {"$ref": "#/definitions/anyMap"},
+        "min": {"$ref": "#/definitions/anyMap"},
+        "maxLimitRequestRatio": {"$ref": "#/definitions/anyMap"}
+      }
+    }
+  },
+  "properties": {
+    "global": {},
+    "commonLabels": {"$ref": "#/definitions/stringMap"},
+    "argocd": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["namespace", "destinationServer"],
+      "properties": {
+        "namespace": {"$ref": "#/definitions/dnsLabel"},
+        "destinationServer": {"type": "string", "minLength": 1}
+      }
+    },
+    "labelKeys": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "project": {"$ref": "#/definitions/labelKey"},
+        "tier": {"$ref": "#/definitions/labelKey"},
+        "environment": {"$ref": "#/definitions/labelKey"}
+      }
+    },
+    "project": {"$ref": "#/definitions/emptyOrDnsLabel"},
+    "tier": {"$ref": "#/definitions/emptyOrDnsLabel"},
+    "name": {"$ref": "#/definitions/emptyOrDnsLabel"},
+    "description": {"type": "string"},
+    "members": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^[^\\s\",][^\",\\t\\r\\n]*$"}},
+    "memberRole": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "actions"],
+      "properties": {
+        "name": {"$ref": "#/definitions/dnsLabel"},
+        "actions": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^(applications|applicationsets|repositories|clusters|exec|logs), (get|create|update|delete|sync|override|\\*|(action|update|delete)/\\S+)$"}}
+      }
+    },
+    "environmentDefaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "labels": {"$ref": "#/definitions/stringMap"},
+        "annotations": {"$ref": "#/definitions/stringMap"},
+        "limitRange": {"$ref": "#/definitions/limitRangeItem"}
+      }
+    },
+    "environments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "properties": {
+          "name": {"$ref": "#/definitions/dnsLabel"},
+          "labels": {"$ref": "#/definitions/stringMap"},
+          "annotations": {"$ref": "#/definitions/stringMap"},
+          "quota": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "cpu": {"$ref": "#/definitions/quantity"},
+              "memory": {"$ref": "#/definitions/quantity"},
+              "storage": {"$ref": "#/definitions/quantity"}
+            }
+          },
+          "limitRange": {"anyOf": [{"const": false}, {"$ref": "#/definitions/limitRangeItem"}]}
+        }
+      }
+    },
+    "sourceRepos": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+    "repositories": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "secretType", "url"],
+        "properties": {
+          "name": {"$ref": "#/definitions/dnsLabel"},
+          "secretType": {"enum": ["repository", "repo-creds"]},
+          "url": {"type": "string", "minLength": 1},
+          "spec": {"$ref": "#/definitions/stringMap"},
+          "externalSecret": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["secretStoreRef", "data"],
+            "properties": {
+              "secretStoreRef": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["kind", "name"],
+                "properties": {
+                  "kind": {"enum": ["SecretStore", "ClusterSecretStore"]},
+                  "name": {"type": "string", "minLength": 1}
+                }
+              },
+              "refreshInterval": {"type": "string"},
+              "data": {
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": {
+                  "type": "object",
+                  "required": ["key"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "key": {"type": "string", "minLength": 1},
+                    "property": {"type": "string"},
+                    "version": {"type": "string"},
+                    "conversionStrategy": {"enum": ["Default", "Unicode"]},
+                    "decodingStrategy": {"enum": ["None", "Base64", "Base64URL", "Auto"]},
+                    "metadataPolicy": {"enum": ["None", "Fetch"]}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "destinations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "anyOf": [{"required": ["server"]}, {"required": ["name"]}],
+        "properties": {
+          "server": {"type": "string", "minLength": 1},
+          "name": {"type": "string", "minLength": 1},
+          "namespace": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "clusterResourceWhitelist": {"$ref": "#/definitions/anyList"},
+    "clusterResourceBlacklist": {"$ref": "#/definitions/anyList"},
+    "namespaceResourceWhitelist": {"$ref": "#/definitions/anyList"},
+    "namespaceResourceBlacklist": {"$ref": "#/definitions/anyList"},
+    "syncWindows": {"$ref": "#/definitions/anyList"},
+    "signatureKeys": {"$ref": "#/definitions/anyList"},
+    "sourceNamespaces": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+    "orphanedResources": {"$ref": "#/definitions/anyMap"},
+    "extraManifests": {"type": "array", "items": {"type": ["object", "string"]}}
+  }
+}

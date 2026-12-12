@@ -1,0 +1,48 @@
+{{- include "xproject.validate" . -}}
+{{- /* without project and name the validation fails; helm lint carries on past it, so skip */ -}}
+{{- if and .Values.project .Values.name -}}
+{{- $name := include "xproject.appProject" . -}}
+{{- $destinations := list -}}
+{{- range .Values.environments -}}
+{{- $destinations = append $destinations (dict "server" $.Values.argocd.destinationServer "namespace" (include "xproject.namespace" (list $ .name))) -}}
+{{- end -}}
+{{- $destinations = concat $destinations (.Values.destinations | default list) -}}
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Values.argocd.namespace | quote }}
+  labels:
+    {{- include "xproject.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  {{- with .Values.description }}
+  description: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.sourceRepos }}
+  sourceRepos:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with $destinations }}
+  destinations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- range $field := list "clusterResourceWhitelist" "clusterResourceBlacklist" "namespaceResourceWhitelist" "namespaceResourceBlacklist" "syncWindows" "signatureKeys" "sourceNamespaces" "orphanedResources" }}
+  {{- with index $.Values $field }}
+  {{ $field }}:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- end }}
+  {{- with .Values.members }}
+  roles:
+    - name: {{ $.Values.memberRole.name | quote }}
+      description: Members of {{ $.Values.project }}
+      groups:
+        {{- toYaml . | nindent 8 }}
+      policies:
+        {{- range $.Values.memberRole.actions }}
+        - p, proj:{{ $name }}:{{ $.Values.memberRole.name }}, {{ . }}, {{ $name }}/*, allow
+        {{- end }}
+  {{- end }}
+{{- end }}

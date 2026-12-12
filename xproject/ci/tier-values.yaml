@@ -1,0 +1,105 @@
+## A nonprod tier with two environments, members, billing labels, both kinds of repository Secret
+## and the AppProject fields passed through.
+commonLabels:
+  team: shop
+
+labelKeys:
+  project: example.com/project
+  tier: example.com/tier
+  environment: example.com/environment
+
+project: shop
+tier: nonprod
+name: apps
+description: The shop's nonprod applications
+
+members:
+  - alice@example.com
+  - shop-developers
+
+environments:
+  - name: sit
+    quota:
+      cpu: 4
+      memory: 8Gi
+      storage: 50Gi
+  - name: uat
+    labels:
+      example.com/protected: "true"
+    annotations:
+      example.com/owner: shop
+    quota:
+      cpu: 2500m
+      memory: 4Gi
+    limitRange:
+      default:
+        cpu: 200m
+        memory: 256Mi
+      defaultRequest:
+        cpu: 100m
+        memory: 128Mi
+      max:
+        memory: 2Gi
+  - name: preview
+    quota:
+      storage: 10Gi
+    limitRange: false
+
+sourceRepos:
+  - https://git.example.com/shop/deploy.git
+  - registry.example.com/charts
+
+repositories:
+  - name: git
+    secretType: repo-creds
+    url: https://git.example.com/shop/
+    spec:
+      type: git
+    externalSecret:
+      secretStoreRef:
+        kind: ClusterSecretStore
+        name: vault
+      refreshInterval: 15m
+      data:
+        username:
+          key: shop-argocd
+          property: username
+        password:
+          key: shop-argocd
+          property: password
+  - name: charts
+    secretType: repository
+    url: registry.example.com/charts
+    spec:
+      type: helm
+      enableOCI: "true"
+
+destinations:
+  - server: https://kubernetes.default.svc
+    namespace: shop-operator
+
+clusterResourceWhitelist:
+  - group: ""
+    kind: PersistentVolume
+namespaceResourceBlacklist:
+  - group: ""
+    kind: ResourceQuota
+  - group: ""
+    kind: LimitRange
+
+syncWindows:
+  - kind: deny
+    schedule: "0 22 * * *"
+    duration: 8h
+    applications: ["*"]
+orphanedResources:
+  warn: true
+
+extraManifests:
+  - apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: '{{ .Values.project }}-tier'
+      namespace: '{{ .Values.argocd.namespace }}'
+    data:
+      tier: '{{ .Values.tier }}'

@@ -1,0 +1,6 @@
+## Only what is required: an AppProject shop-apps with one environment (namespace shop-dev), no
+## quota, no members, no repositories.
+project: shop
+name: apps
+environments:
+  - name: dev

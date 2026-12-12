@@ -1,0 +1,59 @@
+{{- $appProject := include "xproject.appProject" . }}
+{{- range .Values.repositories }}
+{{- $name := printf "%s-%s" $appProject .name }}
+{{- $data := merge (dict "url" .url) (.spec | default dict) }}
+{{- /* a repository serves only the AppProject's Applications; Argo CD cannot scope repo-creds */}}
+{{- if eq .secretType "repository" }}{{ $_ := set $data "project" $appProject }}{{ end }}
+{{- if .externalSecret }}
+---
+# Labels on an ExternalSecret are not copied to the Secret it writes, so the Secret's
+# argocd.argoproj.io/secret-type comes from the template. Merge keeps the credentials from data
+# next to the template's fields.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: {{ $name | quote }}
+  namespace: {{ $.Values.argocd.namespace | quote }}
+  labels:
+    {{- include "xproject.labels" $ | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  refreshInterval: {{ .externalSecret.refreshInterval | default "1h" | quote }}
+  secretStoreRef:
+    kind: {{ .externalSecret.secretStoreRef.kind }}
+    name: {{ .externalSecret.secretStoreRef.name | quote }}
+  target:
+    name: {{ $name | quote }}
+    creationPolicy: Owner
+    template:
+      mergePolicy: Merge
+      metadata:
+        labels:
+          {{- include "xproject.labels" $ | nindent 10 }}
+          argocd.argoproj.io/secret-type: {{ .secretType }}
+      data:
+        {{- toYaml $data | nindent 8 }}
+  data:
+    {{- range $secretKey, $remoteRef := .externalSecret.data }}
+    - secretKey: {{ $secretKey | quote }}
+      remoteRef:
+        {{- toYaml $remoteRef | nindent 8 }}
+    {{- end }}
+{{- else }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name | quote }}
+  namespace: {{ $.Values.argocd.namespace | quote }}
+  labels:
+    {{- include "xproject.labels" $ | nindent 4 }}
+    argocd.argoproj.io/secret-type: {{ .secretType }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+type: Opaque
+stringData:
+  {{- toYaml $data | nindent 2 }}
+{{- end }}
+{{- end }}
