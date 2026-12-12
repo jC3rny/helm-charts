@@ -143,6 +143,15 @@
         "limitRange": {"$ref": "#/definitions/limitRangeItem"}
       }
     },
+    "protection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "annotationKey"],
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "annotationKey": {"allOf": [{"$ref": "#/definitions/labelKey"}, {"minLength": 1}]}
+      }
+    },
     "environments": {
       "type": "array",
       "items": {

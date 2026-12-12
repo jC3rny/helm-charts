@@ -54,6 +54,10 @@ environments:
       memory: 16Gi
       storage: 100Gi
 
+## the cluster's own unlock annotation instead of the chart's
+protection:
+  annotationKey: example.com/allow-deletion
+
 appFactory:
   nonprod:
     name: apps

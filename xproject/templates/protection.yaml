@@ -1,0 +1,49 @@
+{{- /* without project the validation fails; helm lint carries on past it, so skip */ -}}
+{{- if and .Values.project .Values.protection.enabled }}
+{{- $namespaces := list }}
+{{- range .Values.environments }}
+{{- if include "xproject.tierOf" (list $ .name) }}
+{{- $namespaces = append $namespaces (include "xproject.namespace" (list $ .name)) }}
+{{- end }}
+{{- end }}
+{{- if $namespaces }}
+{{- $name := printf "xproject-%s-namespaces" .Values.project }}
+{{- $key := .Values.protection.annotationKey }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "xproject.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["DELETE"]
+        resources: ["namespaces"]
+        resourceNames:
+          {{- toYaml $namespaces | nindent 10 }}
+  validations:
+    - expression: >-
+        has(oldObject.metadata.annotations) &&
+        '{{ $key }}' in oldObject.metadata.annotations &&
+        oldObject.metadata.annotations['{{ $key }}'] == 'true'
+      messageExpression: >-
+        'namespace ' + oldObject.metadata.name + ' is an environment of the project
+        {{ .Values.project }}; annotate it {{ $key }}=true to delete it deliberately'
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "xproject.labels" . | nindent 4 }}
+spec:
+  policyName: {{ $name }}
+  validationActions: [Deny]
+{{- end }}
+{{- end }}

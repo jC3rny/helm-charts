@@ -59,7 +59,7 @@ environmentDefaults:
   ## which the chart sets over any value: Argo CD never prunes or deletes an environment's
   ## namespace, and removing one is a deliberate manual step. No hook annotation
   ## (argocd.argoproj.io/hook*, helm.sh/hook*): Argo CD would delete a hook namespace by its
-  ## delete policy.
+  ## delete policy; nor protection.annotationKey, which would lift the deletion guard for good.
   annotations: {}
   ## The LimitRange container-defaults of an environment with a quota and no limitRange of its
   ## own: a quota on limits rejects a pod whose containers set none, so they get these (and they
@@ -87,6 +87,16 @@ environments: []
   #     memory: 8Gi
   #     storage: 50Gi
   #   limitRange: false
+
+## The environments' namespaces can be deleted only once annotated <annotationKey>: "true": a
+## ValidatingAdmissionPolicy xproject-<project>-namespaces (Kubernetes 1.30+) lists them by name
+## and denies every other delete - kubectl, controllers and the garbage collector alike. A
+## namespace dropped from environments drops out of it. enabled false: no policy, for a cluster
+## without the API or where the chart may not create cluster-wide admission policies (Argo CD
+## still neither prunes nor deletes the namespaces).
+protection:
+  enabled: true
+  annotationKey: xproject.jc3rny.github.io/allow-deletion
 
 ## ---------------------------------------------------------------------------------------------
 ## The AppProject

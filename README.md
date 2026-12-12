@@ -14,7 +14,7 @@ Helm charts for running platform components and applications on Kubernetes: Gate
 | [grafana-dashboards](grafana-dashboards/) | 0.3.1 | Grafana dashboards, delivered as ConfigMaps for the Grafana sidecar or as `GrafanaDashboard` / `GrafanaFolder` resources for grafana-operator |
 | [kube-rbac](kube-rbac/) | 1.1.0 | Group-based RBAC: ClusterRoles, per-namespace RoleBindings and optional ServiceAccount kubeconfigs |
 | [xapplication](xapplication/) | 0.1.0 | One application: a Deployment or StatefulSet with its Services, optionally an HTTPRoute, a canary, an autoscaler, a PodDisruptionBudget, persistent volumes, secrets through External Secrets or Sealed Secrets, and monitoring |
-| [xproject](xproject/) | 0.2.0 | A project on an Argo CD-run cluster: its environments (a namespace each, with a ResourceQuota and a LimitRange) sorted into the cluster's tiers, per tier an AppProject scoped to them with a role for its members, and repository Secrets through External Secrets |
+| [xproject](xproject/) | 0.3.0 | A project on an Argo CD-run cluster: its environments (a namespace each, with a ResourceQuota and a LimitRange, guarded from deletion) sorted into the cluster's tiers, per tier an AppProject scoped to them with a role for its members, and repository Secrets through External Secrets |
 
 Versions with a `+` suffix wrap or track an upstream release: `0.1.0+1.9.1` is version `0.1.0` of this chart for upstream `1.9.1`.
 

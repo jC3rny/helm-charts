@@ -48,6 +48,11 @@ its delete policy, Prune=false,Delete=false notwithstanding */ -}}
 {{- if or (hasPrefix "argocd.argoproj.io/hook" $key) (hasPrefix "helm.sh/hook" $key) -}}
 {{- fail (printf "xproject: the namespace %s gets the hook annotation %s; Argo CD would delete it by the hook's delete policy" $namespace $key) -}}
 {{- end -}}
+{{- /* nor the unlock annotation: in values it would switch the deletion guard off for good,
+deleting is a step taken by hand */ -}}
+{{- if and $v.protection.enabled (eq $key $v.protection.annotationKey) -}}
+{{- fail (printf "xproject: the namespace %s gets %s from values, which would lift its deletion guard for good; annotate it by hand when deleting it" $namespace $key) -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 
