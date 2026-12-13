@@ -9,6 +9,10 @@
 ## Collections are lists: an environment's values file replaces a list whole, so it repeats every
 ## entry it keeps. Nothing from a base file merges into an entry, and nothing needs null to go.
 
+## As a dependency: the parent's switch for this chart (condition: <alias>.enabled), which Helm
+## reads from the parent's values; the templates ignore it. Unset here, so the parent decides.
+# enabled: true
+
 ## Every object is named after the release; fullnameOverride replaces that name.
 fullnameOverride: ""
 ## app.kubernetes.io/name, the release name by default. Set it once: it is part of the selector,

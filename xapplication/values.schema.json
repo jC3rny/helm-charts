@@ -15,6 +15,7 @@
   },
   "properties": {
     "global": {},
+    "enabled": {"type": "boolean"},
     "fullnameOverride": {"type": "string"},
     "nameOverride": {"type": "string"},
     "commonLabels": {"$ref": "#/definitions/stringMap"},

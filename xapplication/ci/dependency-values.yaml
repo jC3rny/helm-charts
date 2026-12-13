@@ -1,0 +1,5 @@
+## As a dependency of a chart whose condition is <alias>.enabled: the switch passes the schema.
+enabled: true
+image:
+  repository: registry.example.com/team/echo
+  tag: "1.4.2"
