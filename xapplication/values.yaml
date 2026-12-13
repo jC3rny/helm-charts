@@ -454,6 +454,9 @@ sealedSecrets:
 ## (reloader.stakater.com/auto); harmless where Reloader is not installed.
 reloader:
   enabled: true
+  ## rollout (Reloader's default): Reloader changes the pod template, so the live workload
+  ## differs from git. restart: Reloader deletes the pods and leaves the spec alone (GitOps).
+  rolloutStrategy: rollout          # rollout | restart
 
 ## Scrape the app's metrics; needs the Prometheus Operator CRDs. One monitor with an endpoint per
 ## entry of endpoints:

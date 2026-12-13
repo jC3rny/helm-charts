@@ -263,7 +263,10 @@
     "reloader": {
       "type": "object",
       "additionalProperties": false,
-      "properties": {"enabled": {"type": "boolean"}}
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "rolloutStrategy": {"enum": ["rollout", "restart"]}
+      }
     },
     "metrics": {
       "type": "object",

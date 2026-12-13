@@ -13,6 +13,9 @@ metadata:
   {{- if $v.reloader.enabled }}
   annotations:
     reloader.stakater.com/auto: "true"
+    {{- if eq $v.reloader.rolloutStrategy "restart" }}
+    reloader.stakater.com/rollout-strategy: restart
+    {{- end }}
   {{- end }}
 spec:
   {{- if not $v.autoscaling.enabled }}
@@ -68,6 +71,9 @@ metadata:
   {{- if $v.reloader.enabled }}
   annotations:
     reloader.stakater.com/auto: "true"
+    {{- if eq $v.reloader.rolloutStrategy "restart" }}
+    reloader.stakater.com/rollout-strategy: restart
+    {{- end }}
   {{- end }}
 spec:
   replicas: {{ $v.canary.replicaCount }}
