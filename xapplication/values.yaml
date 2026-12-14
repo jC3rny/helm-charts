@@ -1,6 +1,6 @@
 ## xapplication: one app as a Deployment or StatefulSet and its Services, optionally with an
-## HTTPRoute, a canary, an autoscaler, a PodDisruptionBudget, persistent volumes, secrets through
-## External Secrets or Sealed Secrets, and monitoring.
+## HTTPRoute, a NetworkPolicy, a canary, an autoscaler, a PodDisruptionBudget, persistent volumes,
+## secrets through External Secrets or Sealed Secrets, and monitoring.
 ##
 ## Values marked (tpl) are rendered with tpl against the chart, so they can use
 ## {{ .Release.Name }}, {{ .Values.x }} or {{ include "xapplication.fullname" . }};
@@ -394,6 +394,39 @@ httpRoute:
     #     - path: {type: PathPrefix, value: /legacy}
     #   backendRefs:                              # its own backends: the canary leaves it alone
     #     - {name: legacy-app, port: 80}
+
+## A NetworkPolicy <fullname> on the app's pods and the canary's. Once enabled, only ingress and
+## extraIngress let anything in (none: nothing). Egress stays open until egress has a rule; then
+## the pods reach only what egress lists, plus DNS while allowDNS is on. Other NetworkPolicies of
+## the namespace still add to what is allowed. (tpl)
+networkPolicy:
+  enabled: false
+  ## Each rule:
+  ##   ports   names of the pod's ports (http, ports, a sidecar's, metrics); default [http]
+  ##   from    peers as Kubernetes writes them (namespaceSelector, podSelector, ipBlock); required
+  ingress: []
+    # - from:                                   # the gateway's proxies, to http
+    #     - namespaceSelector:
+    #         matchLabels:
+    #           kubernetes.io/metadata.name: <gateway namespace>
+    # - ports: [metrics]
+    #   from:
+    #     - namespaceSelector:
+    #         matchLabels:
+    #           kubernetes.io/metadata.name: <monitoring namespace>
+  ## More ingress rules as Kubernetes writes them, after ingress: port numbers, endPort, or no from
+  ## (from anywhere).
+  extraIngress: []
+    # - ports:
+    #     - {port: 9000, endPort: 9010, protocol: TCP}
+  ## Egress rules as Kubernetes writes them (to, ports); empty leaves egress open.
+  egress: []
+    # - to:
+    #     - ipBlock: {cidr: 10.0.0.0/8}
+    #   ports:
+    #     - {port: 5432, protocol: TCP}
+  ## While egress has a rule: also UDP and TCP 53 to anywhere, so the pods resolve names.
+  allowDNS: true
 
 ## An autoscaling/v2 HorizontalPodAutoscaler on the workload; replicaCount is then left to it.
 autoscaling:

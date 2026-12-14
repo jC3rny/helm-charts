@@ -102,6 +102,15 @@ Checks across values that values.schema.json cannot express. Every failure names
 {{- fail "xapplication: httpRoute.parentRefs is required when httpRoute is enabled" -}}
 {{- end -}}
 
+{{- /* networkPolicy: ingress names declared ports */ -}}
+{{- range $v.networkPolicy.ingress -}}
+{{- range .ports -}}
+{{- if not (has . $portNames) -}}
+{{- fail (printf "xapplication: networkPolicy.ingress: no container declares the port %s (declared: %s)" . (join ", " $portNames)) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
 {{- /* canary */ -}}
 {{- if $v.canary.enabled -}}
 {{- if $sts -}}

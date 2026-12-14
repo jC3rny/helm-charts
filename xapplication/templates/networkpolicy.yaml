@@ -1,0 +1,51 @@
+{{- $np := .Values.networkPolicy -}}
+{{- if $np.enabled -}}
+{{- $ingress := list -}}
+{{- range $np.ingress -}}
+{{- $ports := list -}}
+{{- range (.ports | default (list "http")) -}}
+{{- $ports = append $ports (dict "port" . "protocol" "TCP") -}}
+{{- end -}}
+{{- $ingress = append $ingress (dict "from" .from "ports" $ports) -}}
+{{- end -}}
+{{- $ingress = concat $ingress $np.extraIngress -}}
+{{- $egress := list -}}
+{{- if $np.egress -}}
+{{- if $np.allowDNS -}}
+{{- $egress = append $egress (dict "ports" (list (dict "port" 53 "protocol" "UDP") (dict "port" 53 "protocol" "TCP"))) -}}
+{{- end -}}
+{{- $egress = concat $egress $np.egress -}}
+{{- end -}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "xapplication.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "xapplication.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "xapplication.name" . }}
+    matchExpressions:
+      - key: app.kubernetes.io/instance
+        operator: In
+        values:
+          - {{ include "xapplication.instance" (dict "root" . "canary" false) }}
+          - {{ include "xapplication.instance" (dict "root" . "canary" true) }}
+  policyTypes:
+    - Ingress
+    {{- if $egress }}
+    - Egress
+    {{- end }}
+  {{- if $ingress }}
+  ingress:
+    {{- include "xapplication.render" (dict "value" $ingress "context" $) | nindent 4 }}
+  {{- else }}
+  ingress: []
+  {{- end }}
+  {{- if $egress }}
+  egress:
+    {{- include "xapplication.render" (dict "value" $egress "context" $) | nindent 4 }}
+  {{- end }}
+{{- end }}

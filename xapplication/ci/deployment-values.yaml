@@ -93,6 +93,26 @@ httpRoute:
         - path: {type: PathPrefix, value: /legacy}
       backendRefs:
         - {name: legacy-app, port: 80}
+networkPolicy:
+  enabled: true
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: gateways}
+    - ports: [grpc, exporter]
+      from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: monitoring}
+        - podSelector:
+            matchLabels: {app.kubernetes.io/instance: '{{ .Release.Name }}'}
+  extraIngress:
+    - ports:
+        - {port: 9000, endPort: 9010, protocol: TCP}
+  egress:
+    - to:
+        - ipBlock: {cidr: 10.0.0.0/8}
+      ports:
+        - {port: 5432, protocol: TCP}
 autoscaling:
   enabled: true
   minReplicas: 2

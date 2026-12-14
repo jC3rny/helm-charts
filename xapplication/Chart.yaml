@@ -2,8 +2,8 @@ apiVersion: v2
 name: xapplication
 description: >-
   One app on Kubernetes: a Deployment or StatefulSet and its Services, optionally with an
-  HTTPRoute, a canary, an autoscaler, a PodDisruptionBudget, persistent volumes, secrets through
-  External Secrets or Sealed Secrets, and monitoring.
+  HTTPRoute, a NetworkPolicy, a canary, an autoscaler, a PodDisruptionBudget, persistent volumes,
+  secrets through External Secrets or Sealed Secrets, and monitoring.
 
 sources:
   - https://github.com/jC3rny/helm-charts
@@ -21,7 +21,7 @@ type: application
 # This is the chart version. This version number should be incremented each time you make changes
 # to the chart and its templates, including the app version.
 # Versions are expected to follow Semantic Versioning (https://semver.org/)
-version: 0.3.0
+version: 0.4.0
 
 # This is the version number of the application being deployed. This version number should be
 # incremented each time you make changes to the application. Versions are not expected to
