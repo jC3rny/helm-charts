@@ -10,7 +10,7 @@ Helm charts for running platform components and applications on Kubernetes: Gate
 |---|---|---|
 | [envoy-gateway](envoy-gateway/) | 0.1.0+1.9.1 | Envoy Gateway control plane, GatewayClass and Prometheus monitors |
 | [gateway-api](gateway-api/) | 0.4.0+1.6.1 | Gateway API CRDs (standard and experimental), Envoy Gateway CRDs, and templated Gateway, route and policy resources |
-| [grafana-alloy](grafana-alloy/) | 0.1.0+1.8.1 | Grafana Alloy DaemonSet with a preconfigured pipeline for logs, metrics, traces and profiles (LGTM) |
+| [grafana-alloy](grafana-alloy/) | 0.2.0+1.8.1 | Grafana Alloy DaemonSet with a preconfigured pipeline for logs, metrics, traces and profiles (LGTM) |
 | [grafana-dashboards](grafana-dashboards/) | 0.3.1 | Grafana dashboards, delivered as ConfigMaps for the Grafana sidecar or as `GrafanaDashboard` / `GrafanaFolder` resources for grafana-operator |
 | [kube-rbac](kube-rbac/) | 1.1.0 | Group-based RBAC: ClusterRoles, per-namespace RoleBindings and optional ServiceAccount kubeconfigs |
 | [xapplication](xapplication/) | 0.4.0 | One application: a Deployment or StatefulSet with its Services, optionally an HTTPRoute, a NetworkPolicy, a canary, an autoscaler, a PodDisruptionBudget, persistent volumes, secrets through External Secrets or Sealed Secrets, and monitoring |

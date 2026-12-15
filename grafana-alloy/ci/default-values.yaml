@@ -1,0 +1,2 @@
+## Chart defaults only: no per-cluster drops, prometheus.relabel "drop" passes everything.
+{}

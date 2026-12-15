@@ -31,6 +31,18 @@ agent:
       # rule group with invalid PromQL aborts the whole conversion, so quarantine offenders
       # here (e.g. cloudnative-pg's CNPGCluster* rules). Empty = sync all namespaces.
       excludeRuleNamespaces: []
+      # Per-cluster drops in front of remote_write (prometheus.relabel "drop"): every scraped metric
+      # passes there, so a dropped series never reaches the WAL or Mimir. OTLP metrics go to
+      # otlp_endpoint and are not filtered. Each entry drops the series whose job matches job and whose
+      # name matches one of metrics. Both are regexes, fully anchored; write them plain (a\.b), the
+      # template quotes them for the Alloy string. The per-target up and scrape_* series pass the
+      # same stage, so to drop a whole job's metrics match their names (envoy_.+), not .+, or the
+      # job leaves TargetDown and the scrape statistics. Empty = drop nothing.
+      dropMetrics: []
+      #  - job: apiserver
+      #    metrics:
+      #      - apiserver_response_sizes_bucket
+      #      - etcd_request_duration_seconds_bucket
       # Mimir Alertmanager endpoint. Consumed by mimir.alerts.kubernetes to sync AlertmanagerConfig
       # CRDs into the Mimir Alertmanager. Typically the mimir-gateway service (routes /api/v1/alerts etc.).
       alertmanager_url: ""
@@ -354,7 +366,7 @@ agent:
         // ============================================================
 
         prometheus.operator.servicemonitors "default" {
-          forward_to = [prometheus.remote_write.mimir.receiver]
+          forward_to = [prometheus.relabel.drop.receiver]
           clustering {
             enabled = true
           }
@@ -373,7 +385,7 @@ agent:
         }
 
         prometheus.operator.podmonitors "default" {
-          forward_to = [prometheus.remote_write.mimir.receiver]
+          forward_to = [prometheus.relabel.drop.receiver]
           clustering {
             enabled = true
           }
@@ -381,7 +393,7 @@ agent:
 
         // Probe CRDs (e.g. blackbox-exporter targets). Scrapes nothing when no Probes exist.
         prometheus.operator.probes "default" {
-          forward_to = [prometheus.remote_write.mimir.receiver]
+          forward_to = [prometheus.relabel.drop.receiver]
           clustering {
             enabled = true
           }
@@ -463,7 +475,7 @@ agent:
         // them under job=kubelet. Only this scrape is affected: cAdvisor and probes have
         // their own scrape blocks.
         prometheus.relabel "kubelet_drop_control_plane" {
-          forward_to = [prometheus.remote_write.mimir.receiver]
+          forward_to = [prometheus.relabel.drop.receiver]
 
           rule {
             source_labels = ["__name__"]
@@ -544,7 +556,7 @@ agent:
         // and container_spec_cpu_* (Application / Overview, CPU Quota). No rule reads
         // anything dropped here except the KPS swap recording rule, empty either way.
         prometheus.relabel "cadvisor_drop" {
-          forward_to = [prometheus.remote_write.mimir.receiver]
+          forward_to = [prometheus.relabel.drop.receiver]
 
           rule {
             source_labels = ["__name__"]
@@ -622,7 +634,7 @@ agent:
 
         prometheus.scrape "kubelet_probes" {
           targets           = discovery.relabel.kubelet_probes.output
-          forward_to        = [prometheus.remote_write.mimir.receiver]
+          forward_to        = [prometheus.relabel.drop.receiver]
           job_name          = "{{ .Values.configMap.kubelet.job }}"
           honor_labels      = true
           scheme            = "https"
@@ -680,7 +692,7 @@ agent:
         // histogram has them (request and etcd, not sli). Roughly a third of all
         // apiserver series. No rule loaded here reads the dropped buckets.
         prometheus.relabel "apiserver_drop_buckets" {
-          forward_to = [prometheus.remote_write.mimir.receiver]
+          forward_to = [prometheus.relabel.drop.receiver]
 
           rule {
             source_labels = ["__name__", "le"]
@@ -714,7 +726,7 @@ agent:
 
         prometheus.scrape "kube_proxy" {
           targets    = discovery.relabel.kube_proxy.output
-          forward_to = [prometheus.remote_write.mimir.receiver]
+          forward_to = [prometheus.relabel.drop.receiver]
           job_name   = "{{ .Values.configMap.controlPlane.kubeProxy.job }}"
           clustering {
             enabled = true
@@ -748,7 +760,7 @@ agent:
 
         prometheus.scrape "kube_scheduler" {
           targets           = discovery.relabel.kube_scheduler.output
-          forward_to        = [prometheus.remote_write.mimir.receiver]
+          forward_to        = [prometheus.relabel.drop.receiver]
           job_name          = "{{ .Values.configMap.controlPlane.kubeScheduler.job }}"
           scheme            = "https"
           bearer_token_file = "/var/run/secrets/kubernetes.io/serviceaccount/token"
@@ -787,7 +799,7 @@ agent:
 
         prometheus.scrape "kube_controller_manager" {
           targets           = discovery.relabel.kube_controller_manager.output
-          forward_to        = [prometheus.remote_write.mimir.receiver]
+          forward_to        = [prometheus.relabel.drop.receiver]
           job_name          = "{{ .Values.configMap.controlPlane.kubeControllerManager.job }}"
           scheme            = "https"
           bearer_token_file = "/var/run/secrets/kubernetes.io/serviceaccount/token"
@@ -826,7 +838,7 @@ agent:
 
         prometheus.scrape "etcd" {
           targets    = discovery.relabel.etcd.output
-          forward_to = [prometheus.remote_write.mimir.receiver]
+          forward_to = [prometheus.relabel.drop.receiver]
           job_name   = "{{ .Values.configMap.controlPlane.etcd.job }}"
           clustering {
             enabled = true
@@ -868,7 +880,7 @@ agent:
 
         prometheus.scrape "coredns" {
           targets    = discovery.relabel.coredns.output
-          forward_to = [prometheus.remote_write.mimir.receiver]
+          forward_to = [prometheus.relabel.drop.receiver]
           job_name   = "{{ .Values.configMap.coredns.job }}"
           clustering {
             enabled = true
@@ -878,6 +890,22 @@ agent:
         // ============================================================
         // Metrics: forward to Mimir
         // ============================================================
+
+        // Per-cluster drops (configMap.mimir.dropMetrics). Every prometheus.scrape,
+        // prometheus.operator.* and prometheus.relabel above forwards here, not to
+        // remote_write, so this is the one place a cluster can cut series.
+        prometheus.relabel "drop" {
+          forward_to = [prometheus.remote_write.mimir.receiver]
+          {{- range .Values.configMap.mimir.dropMetrics }}
+
+          rule {
+            source_labels = ["job", "__name__"]
+            separator     = ";"
+            regex         = {{ printf "(%s);(%s)" (required "dropMetrics: every entry needs job" .job) (join "|" (required "dropMetrics: every entry needs metrics" .metrics)) | toJson }}
+            action        = "drop"
+          }
+          {{- end }}
+        }
 
         prometheus.remote_write "mimir" {
           endpoint {
@@ -1242,12 +1270,16 @@ agent:
     enabled: true
     interval: 15s
     additionalLabels: {}
-    # Alloy's own per-scrape-pool bookkeeping: the target sync histogram and summary
-    # and dial failures by dialer and reason, all high-cardinality. Nothing graphs
-    # them; the _sum/_count of the sync summary stay.
+    # Alloy's own per-scrape-pool bookkeeping, all high-cardinality: target sync and
+    # scrape interval histograms and quantiles, per-pool gauges, dialer counters, fan-out
+    # latency buckets, Kubernetes SD events, the SD mechanisms this pipeline never uses,
+    # and the per-file byte counter of log tailing. Neither the Alloy mixin (v1.16.1) nor
+    # Prometheus / Overview reads them. What those read stays: the sync and interval
+    # _sum/_count, sync failures, scrape-limit and out-of-order counters, discovered
+    # targets, metadata cache entries, remote_storage_* and remote_write_wal_*.
     metricRelabelings:
       - sourceLabels: [__name__]
-        regex: prometheus_target_sync_length_histogram_seconds_bucket|prometheus_target_sync_length_seconds|net_conntrack_dialer_conn_failed_total
+        regex: prometheus_target_sync_length_histogram_seconds_.+|prometheus_target_sync_length_seconds|prometheus_target_interval_length_histogram_seconds_.+|prometheus_target_interval_length_seconds|prometheus_target_scrape_pool_(symboltable_items|sync_total|target_limit|targets)|prometheus_target_metadata_cache_bytes|net_conntrack_.+|prometheus_fanout_latency_bucket|prometheus_sd_kubernetes_events_total|prometheus_sd_(azure|consul|dns|file|http|kuma|linode|nomad)_.+|loki_source_file_file_bytes_total
         action: drop
 
   rbac:

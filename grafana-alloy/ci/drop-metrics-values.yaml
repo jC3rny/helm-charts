@@ -1,0 +1,18 @@
+## Per-cluster drops: renders one prometheus.relabel "drop" rule per entry, including a backslash and
+## a quote that the template must escape for the Alloy string. make test checks Helm rendering only;
+## run alloy validate on the rendered config to check the Alloy syntax.
+agent:
+  configMap:
+    mimir:
+      dropMetrics:
+        - job: cilium-envoy
+          metrics:
+            - envoy_.+
+        - job: apiserver
+          metrics:
+            - apiserver_response_sizes_bucket
+            - etcd_request_duration_seconds_bucket
+        - job: envoy-system/envoy-proxy
+          metrics:
+            - envoy_cluster_[a-z]+_rule_\d+_update_duration_bucket
+            - envoy_[a-z"]+_never_matches
